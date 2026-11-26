@@ -16,7 +16,7 @@ export const PAGES_PER_SEARCH = 2;
 const GOOD_DEAL = 10;
 
 /** A gap this large (in %) under our market estimate keeps a listing in view, whatever Leboncoin or the AI verdict say. */
-export const ALWAYS_SHOW_DISCOUNT = 20;
+export const ALWAYS_SHOW_DISCOUNT = 15;
 
 const fold = (t: string) => t.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
 
