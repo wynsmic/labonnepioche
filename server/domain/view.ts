@@ -15,14 +15,18 @@ export const PAGES_PER_SEARCH = 2;
 /** A gap this large (in %) under the market shows green. */
 const GOOD_DEAL = 10;
 
+/** A gap this large (in %) under our market estimate keeps a listing in view, whatever Leboncoin or the AI verdict say. */
+export const ALWAYS_SHOW_DISCOUNT = 20;
+
 const fold = (t: string) => t.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
 
 /**
- * Not a deal: Leboncoin rates the price fair or higher; or, when Leboncoin gives no verdict (no
+ * Not a deal: never when our market estimate puts it at least ALWAYS_SHOW_DISCOUNT % under. Otherwise, Leboncoin rates the price fair or higher; or, when Leboncoin gives no verdict (no
  * estimate for that car, its choice, not the deal's), our verdict says « correct » or « cher ».
  * Listings not analysed yet are not ruled out.
  */
-function notADeal(ad: StoredAd, verdict: AdView['verdict']): boolean {
+function notADeal(ad: StoredAd, verdict: AdView['verdict'], estimate: Estimate | null): boolean {
+  if ((estimate?.discount ?? -Infinity) >= ALWAYS_SHOW_DISCOUNT) return false;
   const lbc = fold(ad.attributes.car_price_positioning ?? '');
   if (/bonne affaire/.test(lbc)) return false;
   if (/equitable|superieur|au-dessus/.test(lbc)) return true;
@@ -59,7 +63,7 @@ export function viewAds(ads: StoredAd[], plan: Plan | null, curves: Record<strin
       year: numberFrom(ad.attributes.regdate),
       mileage: numberFrom(ad.attributes.mileage),
       offTopic,
-      notADeal: notADeal(ad, verdict),
+      notADeal: notADeal(ad, verdict, estimate),
       striking,
       // Shown on every listing far under its market (off-topic ones too), unlike the automatic check.
       sellerFlag: (estimate?.discount ?? 0) >= SELLER_CHECK_DISCOUNT || verdict?.verdict === 'suspect',

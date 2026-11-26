@@ -36,11 +36,21 @@ describe('viewAds', () => {
   });
 
   it('follows Leboncoin’s price rating for « pas une affaire », else our verdict', () => {
-    const fair = stored({ price: 9000, attributes: { ...base.attributes, car_price_positioning: 'Prix équitable' } });
-    const deal = stored({ price: 9000, attributes: { ...base.attributes, car_price_positioning: 'Bonne affaire' }, analysis: analysis('cher') });
-    const pricey = stored({ price: 9000, analysis: analysis('cher') });
-    const unknown = stored({ price: 9000 });
+    const fair = stored({ price: market, attributes: { ...base.attributes, car_price_positioning: 'Prix équitable' } });
+    const deal = stored({ price: market, attributes: { ...base.attributes, car_price_positioning: 'Bonne affaire' }, analysis: analysis('cher') });
+    const pricey = stored({ price: market, analysis: analysis('cher') });
+    const unknown = stored({ price: market });
     expect(viewAds([fair, deal, pricey, unknown], null, curves, null).map((a) => a.view.notADeal)).toEqual([true, false, true, false]);
+  });
+
+  it('keeps a listing far under our market in view even when Leboncoin rates it fair', () => {
+    const fair = { ...base.attributes, car_price_positioning: 'Légèrement supérieur' };
+    const [far, near] = viewAds(
+      [stored({ id: 'far', price: Math.round(market * 0.75), attributes: fair }), stored({ id: 'near', price: Math.round(market * 0.9), attributes: fair })],
+      null, curves, null,
+    );
+    expect(far.view.notADeal).toBe(false);
+    expect(near.view.notADeal).toBe(true);
   });
 
   it('flags off-topic listings and new ones since the last collection', () => {
