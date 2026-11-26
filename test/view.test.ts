@@ -53,6 +53,15 @@ describe('viewAds', () => {
     expect(near.view.notADeal).toBe(true);
   });
 
+  it('prices an analysed listing on its own curve and leaves the others on the model curve', () => {
+    const own: PriceCurve = { ...curve, c: Math.log(30_000) };
+    const analysed = stored({ id: 'own', price: Math.round(market), comparison: { at: new Date().toISOString(), curve: own, query: { category: 2, text: 'duster', pick: '' } } as unknown as StoredAd['comparison'] });
+    const other = stored({ id: 'other', price: Math.round(market) });
+    const [a, b] = viewAds([analysed, other], null, curves, null);
+    expect(a.view.estimate!.discount).toBeGreaterThan(15);
+    expect(Math.abs(b.view.estimate!.discount)).toBeLessThanOrEqual(1);
+  });
+
   it('flags off-topic listings and new ones since the last collection', () => {
     const [off] = viewAds([stored({ price: 9000, analysis: analysis('hors_sujet') })], null, curves, '2026-11-20 09:00:00');
     expect(off.view.offTopic).toBe(true);

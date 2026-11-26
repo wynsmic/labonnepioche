@@ -3,7 +3,7 @@ import OpenAI from 'openai';
 import { Hono } from 'hono';
 import { deleteCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
-import { buildSearchUrl, isExcluded, listingUrl, locationsFromUrl, matchesSearch } from './domain/leboncoin';
+import { buildSearchUrl, isExcluded, isMetropolitan, listingUrl, locationsFromUrl, matchesSearch } from './domain/leboncoin';
 import { parseZone, toLocationsParam } from './domain/zone';
 import { resolvePlaces } from './geo';
 import { comparables, compare } from './domain/compare';
@@ -375,14 +375,41 @@ const NATIONAL_PAGES = 3;
 const PAGE_PAUSE_MS: [number, number] = [4_000, 7_000];
 
 /**
+ * National curve of a model: every listing of that make, model and fuel in the bank (all national
+ * reads and collections of the last ARCHIVE_DAYS), private sellers in mainland France, wrecks,
+ * doubtful mileages and the plan's excluded words left out. Same result whichever listing asked.
+ */
+async function modelCurveFromBank(database: D1Database, ad: Ad, exclude: string[], prior: PriceCurve | null): Promise<PriceCurve | null> {
+  const brand = ad.attributes.brand ?? ad.attributes.u_car_brand;
+  const model = ad.attributes.model ?? ad.attributes.u_car_model;
+  const key = curveKey(ad);
+  if (!brand || !model || !key) return null;
+  const same = (await bankModel(database, brand, model)).filter(
+    (a) => curveKey(a) === key && a.price != null && a.price >= 100 && a.seller !== 'pro' && isMetropolitan(a) && !isExcluded(`${a.title} ${a.body}`, exclude),
+  );
+  const facts = await factsOf(database, same.map((a) => a.id));
+  const now = new Date();
+  const points = same
+    .filter((a) => {
+      const f = facts.get(a.id);
+      return !f || (f.accident !== 'lourd' && !f.mileage_doubt);
+    })
+    .map((a) => ({ age: ageFrom(a.attributes, now.getTime()), km: kmFrom(a.attributes), price: a.price! }))
+    .filter((p): p is { age: number; km: number | null; price: number } => p.age != null);
+  return fitMarket(points, prior, now)?.curve ?? null;
+}
+
+/**
  * Price analysis of one listing, in one call when the bank already holds the national search:
  * 1. the national search of its model (±4 years, any mileage) must have been read in the last 15
  *    days; otherwise the route answers { needCandidates, urls } (Leboncoin is read only in the
  *    user's browser): the page reads exactly those pages and calls again with what it read;
- * 2. the price curve of the model is fitted on every listing of the bank that fits that search
- *    (wrecks and doubtful mileages left out), starting from the plan's AI curve, and saved: every
- *    listing of that model in every hunt now uses it;
- * 3. this listing's expected price = curve at its age and mileage × what its text says;
+ * 2. this listing's own curve is fitted on the listings of the bank that fit that search (same
+ *    version, same engine when enough; wrecks and doubtful mileages left out), starting from the
+ *    plan's AI curve, and saved with its comparison;
+ * 2b. the model-wide curve is refitted on every listing of the model in the bank and saved: the
+ *    other listings of that model use it, and it no longer depends on which listing was analysed;
+ * 3. this listing's expected price = its own curve at its age and mileage × what its text says;
  * 4. the model gives its verdict with that context.
  */
 app.post('/briefs/:id/ads/:adId/verify', async (c) => {
@@ -434,10 +461,14 @@ app.post('/briefs/:id/ads/:adId/verify', async (c) => {
   // Saved first: the price comparison stays useful even if the model call fails.
   if (result) {
     await db.saveComparison(c.env.DB, brief.id, ad.id, result.comparison);
-    if (key) await db.saveCurve(c.env.DB, key, result.curve);
+    // The model-wide curve is refitted on every listing of the model read so far, whichever listing
+    // was analysed: analysing one listing adds data, it never swings the others with its own window.
+    const model = key ? await modelCurveFromBank(c.env.DB, ad, exclude, prior) : null;
+    if (key && model) await db.saveCurve(c.env.DB, key, model);
   }
   const stored = (await db.listAds(c.env.DB, brief.id)).find((a) => a.id === ad.id);
-  const inputs = stored ? priceInputs(stored, current?.plan ?? null, result && key ? { [key]: result.curve } : {}) : null;
+  // This listing's estimate uses its own comparison curve (saved just above with it).
+  const inputs = stored ? priceInputs(stored, current?.plan ?? null, {}) : null;
   const estimate = stored && inputs ? estimateOf(stored, inputs) : null;
   const { kept } = comparables(ad, clean, exclude);
   const verdict = await verifyAd(

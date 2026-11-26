@@ -2,6 +2,7 @@ import { factsFactor, type Facts } from './facts';
 import { pickOf } from './models';
 import { ageFrom, curveFromPoints, describeCurve, kmFrom, predict, range, type PriceCurve } from './pricing';
 import type { Ad, Estimate, Plan, StoredAd } from '../../contracts/types';
+import { MARKET_DAYS } from '../cache';
 
 export type { Estimate };
 
@@ -55,10 +56,20 @@ export function aiCurveOf(plan: Plan | null | undefined, ad: Ad, now = Date.now(
 }
 
 /** Inputs of the estimate: the market curve of the model when fitted, else the AI's. */
-export function priceInputs(ad: StoredAd, plan: Plan | null | undefined, curves: Record<string, PriceCurve>): PriceInputs {
+/**
+ * The curve of the listing's own « Analyser le prix » (its version and engine, its years), when
+ * recent: sharper than the model-wide curve, and it moves no other listing.
+ */
+function ownCurve(ad: StoredAd, now: number): PriceCurve | null {
+  const c = ad.comparison;
+  if (!c?.curve || !('alpha' in c.curve) || Date.parse(c.at) < now - MARKET_DAYS * 86_400_000) return null;
+  return c.curve;
+}
+
+export function priceInputs(ad: StoredAd, plan: Plan | null | undefined, curves: Record<string, PriceCurve>, now = Date.now()): PriceInputs {
   const key = curveKey(ad);
   return {
-    curve: (key && curves[key]) || aiCurveOf(plan, ad),
+    curve: ownCurve(ad, now) ?? ((key && curves[key]) || aiCurveOf(plan, ad)),
     facts: ad.facts ?? null,
     aiMarket: ad.analysis?.market_price ?? null,
   };
@@ -118,7 +129,7 @@ export function estimateOf(ad: Ad, inputs: PriceInputs, now = Date.now()): Estim
 export function estimateAll(ads: StoredAd[], plan: Plan | null | undefined, curves: Record<string, PriceCurve>, now = Date.now()): Map<string, Estimate> {
   const out = new Map<string, Estimate>();
   for (const ad of ads) {
-    const e = estimateOf(ad, priceInputs(ad, plan, curves), now);
+    const e = estimateOf(ad, priceInputs(ad, plan, curves, now), now);
     if (e) out.set(ad.id, e);
   }
   return out;
