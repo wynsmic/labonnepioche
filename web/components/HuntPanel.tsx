@@ -153,6 +153,12 @@ export function HuntPanel({
   }, []);
 
   const addLog = (line: string) => setLog((l) => [...l, line]);
+  // The whole run stays readable: the box scrolls, and follows the newest line.
+  const logRef = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [log]);
 
   /** Analyses every listing still waiting, batch after batch. */
   async function analyseAll() {
@@ -436,8 +442,8 @@ export function HuntPanel({
       )}
 
       {log.length > 0 && (
-        <ol className="log small" aria-live="polite">
-          {log.slice(-12).map((l, i) => (
+        <ol className="log small" aria-live="polite" ref={logRef}>
+          {log.map((l, i) => (
             <li key={i}>{l}</li>
           ))}
         </ol>
