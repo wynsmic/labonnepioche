@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PRIOR, ageFrom, curveFromPoints, describeCurve, fitMarket, implausibleKm, predict, project, type PriceCurve, type Point } from '../server/domain/pricing';
+import { PRIOR, ageFrom, curveFromPoints, describeCurve, fitMarket, implausibleKm, kmFrom, kmInThousands, predict, project, type PriceCurve, type Point } from '../server/domain/pricing';
 
 const truth: PriceCurve = { c: Math.log(32_000), alpha: 0.45, beta: 0.32, spread: 0.1, source: 'marche', n: 0, slopes: 'donnees' };
 
@@ -90,4 +90,33 @@ it('reads the age from the first registration date', () => {
   const now = Date.UTC(2026, 10, 15);
   expect(ageFrom({ issuance_date: '11/2021' }, now)).toBeCloseTo(5, 1);
   expect(ageFrom({ regdate: '2020' }, now)).toBeCloseTo(6.37, 1);
+});
+
+describe('mileage typed in thousands', () => {
+  const now = Date.UTC(2026, 10, 27);
+  it('reads under 1 000 km on a car older than 18 months as thousands', () => {
+    expect(kmFrom({ mileage: '250 km', regdate: '2018' }, now)).toBe(250_000);
+    expect(kmFrom({ mileage: '175 km', regdate: '2020' }, now)).toBe(175_000);
+    expect(kmInThousands({ mileage: '250 km', regdate: '2018' }, now)).toBe(true);
+  });
+  it('keeps real figures and nearly new cars as typed', () => {
+    expect(kmFrom({ mileage: '98 000 km', regdate: '2018' }, now)).toBe(98_000);
+    expect(kmFrom({ mileage: '500 km', issuance_date: '09/2026' }, now)).toBe(500);
+    expect(kmInThousands({ mileage: '98 000 km', regdate: '2018' }, now)).toBe(false);
+  });
+  it('treats 0 km on an old car as unknown', () => {
+    expect(kmFrom({ mileage: '0 km', regdate: '2015' }, now)).toBeNull();
+  });
+});
+
+describe('registration date long after the model year', () => {
+  const now = Date.UTC(2026, 10, 27);
+  it('ages the car from its model year, so its typed « 250 km » reads as thousands', () => {
+    const a = { regdate: '2018', issuance_date: '06/2025', mileage: '250 km' };
+    expect(ageFrom(a, now)).toBeGreaterThan(8);
+    expect(kmFrom(a, now)).toBe(250_000);
+  });
+  it('keeps the registration date when it matches the model year', () => {
+    expect(ageFrom({ regdate: '2021', issuance_date: '05/2021' }, now)).toBeCloseTo(5.53, 1);
+  });
 });

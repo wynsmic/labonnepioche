@@ -16,7 +16,7 @@ export function numberFrom(value: string | undefined): number | null {
   return digits ? Number(digits) : null;
 }
 
-const mileageOf = (ad: Ad) => numberFrom(ad.attributes.mileage);
+const mileageOf = (ad: Ad) => kmFrom(ad.attributes);
 const yearOf = (ad: Ad) => numberFrom(ad.attributes.regdate)?.toString().slice(0, 4) ?? null;
 
 /**

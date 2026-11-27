@@ -61,18 +61,56 @@ export function project(curve: PriceCurve, price: number, from: { age: number; k
   return (price * predict(curve, to.age, to.km)) / predict(curve, from.age, from.km);
 }
 
-/** Age in years from "MM/YYYY" (first registration) or the model year (taken at mid-year). */
-export function ageFrom(attributes: Record<string, string>, now = Date.now()): number | null {
+/**
+ * True when the first-registration date is more than a year after the model year (« 2018 » model,
+ * registered « 06/2025 »): an import or a typo, and a car that would look 7 years too young.
+ */
+export function registrationAfterModelYear(attributes: Record<string, string>): boolean {
   const dated = attributes.issuance_date?.match(/^(\d{2})\/(\d{4})$/);
+  const year = Number(attributes.regdate?.match(/\d{4}/)?.[0]);
+  return !!dated && year > 1950 && Number(dated[2]) - year > 1;
+}
+
+/**
+ * Age in years from "MM/YYYY" (first registration) or the model year (taken at mid-year); the model
+ * year wins when the registration date is more than a year later (see registrationAfterModelYear).
+ */
+export function ageFrom(attributes: Record<string, string>, now = Date.now()): number | null {
+  const dated = registrationAfterModelYear(attributes) ? null : attributes.issuance_date?.match(/^(\d{2})\/(\d{4})$/);
   const year = Number(attributes.regdate?.match(/\d{4}/)?.[0]);
   const start = dated ? Date.UTC(Number(dated[2]), Number(dated[1]) - 1, 15) : year > 1950 ? Date.UTC(year, 6, 1) : null;
   if (start == null) return null;
   return Math.max(0, (now - start) / (365.25 * 86_400_000));
 }
 
-export function kmFrom(attributes: Record<string, string>): number | null {
+/** Kilometres as the seller typed them. */
+export function typedKm(attributes: Record<string, string>): number | null {
   const digits = attributes.mileage?.replace(/\D/g, '');
   return digits ? Number(digits) : null;
+}
+
+/** Under this, on a car older than KM_THOUSANDS_AGE years, the seller typed thousands. */
+const KM_THOUSANDS_BELOW = 1_000;
+const KM_THOUSANDS_AGE = 1.5;
+
+/**
+ * Kilometres as meant. A recurring trick (or slip): « 150 km » typed for 150 000, which slips
+ * through the mileage filters and looks like a bargain. Under 1 000 km on a car older than 18
+ * months, the figure is read in thousands; 0 km on such a car is unknown.
+ */
+export function kmFrom(attributes: Record<string, string>, now = Date.now()): number | null {
+  const km = typedKm(attributes);
+  if (km == null || km >= KM_THOUSANDS_BELOW) return km;
+  const age = ageFrom(attributes, now);
+  if (age == null || age <= KM_THOUSANDS_AGE) return km;
+  return km === 0 ? null : km * 1_000;
+}
+
+/** True when the typed mileage was read in thousands (to say so on the card). */
+export function kmInThousands(attributes: Record<string, string>, now = Date.now()): boolean {
+  const typed = typedKm(attributes);
+  const km = kmFrom(attributes, now);
+  return typed != null && km != null && km !== typed;
 }
 
 /** Mileage that cannot be true for the age ("250 km" meaning 250 000): left out of fits. */

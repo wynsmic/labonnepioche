@@ -4,7 +4,7 @@ import { estimateAll, type Estimate } from './estimate';
 import { buildSearchUrl } from './leboncoin';
 import { sellerMessage } from './message';
 import { keyFacts, pickOf, trimOf } from './models';
-import { describeCurve } from './pricing';
+import { describeCurve, kmFrom } from './pricing';
 import { SELLER_CHECK_DISCOUNT, profileUrl } from './seller';
 import { verdictOf } from './verdict';
 import { parseZone } from './zone';
@@ -61,7 +61,7 @@ export function viewAds(ads: StoredAd[], plan: Plan | null, curves: Record<strin
       trim: trimOf(ad, pick),
       specs: keyFacts(ad, pick),
       year: numberFrom(ad.attributes.regdate),
-      mileage: numberFrom(ad.attributes.mileage),
+      mileage: kmFrom(ad.attributes),
       offTopic,
       notADeal: notADeal(ad, verdict, estimate),
       striking,

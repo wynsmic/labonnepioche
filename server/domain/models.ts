@@ -1,4 +1,5 @@
 import type { Ad, Fact, Pick, Plan } from '../../contracts/types';
+import { kmFrom, kmInThousands, registrationAfterModelYear, typedKm } from './pricing';
 
 export type { Fact };
 
@@ -75,7 +76,8 @@ const int = new Intl.NumberFormat('fr-FR');
 export function keyFacts(ad: Ad, pick: ModelCard | null = null): Fact[] {
   const a = ad.attributes;
   const facts: Fact[] = [];
-  const dated = a.issuance_date?.match(/^(\d{2})\/(\d{4})$/);
+  const late = registrationAfterModelYear(a);
+  const dated = late ? null : a.issuance_date?.match(/^(\d{2})\/(\d{4})$/);
   const year = dated ? Number(dated[2]) : Number(a.regdate?.match(/\d{4}/)?.[0]) || null;
   if (year) {
     const range = pick?.years.match(/(\d{4})\D+(\d{4})/);
@@ -83,11 +85,21 @@ export function keyFacts(ad: Ad, pick: ModelCard | null = null): Fact[] {
     facts.push({
       label: 'Année',
       value: dated ? `${dated[1]}/${dated[2]}` : String(year),
-      ...(out ? { hint: `hors ${range![1]}–${range![2]}`, tone: 'warn' as const } : {}),
+      ...(late
+        ? { hint: `immatriculée ${a.issuance_date}`, tone: 'warn' as const }
+        : out
+          ? { hint: `hors ${range![1]}–${range![2]}`, tone: 'warn' as const }
+          : {}),
     });
   }
-  const km = a.mileage ? Number(a.mileage.replace(/\D/g, '')) : null;
-  if (km != null && Number.isFinite(km)) facts.push({ label: 'Kilométrage', value: `${int.format(km)} km` });
+  const km = kmFrom(a);
+  if (km != null && Number.isFinite(km)) {
+    facts.push({
+      label: 'Kilométrage',
+      value: `${int.format(km)} km`,
+      ...(kmInThousands(a) ? { hint: `saisi « ${int.format(typedKm(a)!)} km »`, tone: 'warn' as const } : {}),
+    });
+  }
   const power = a.horse_power_din?.replace(/\s*ch$/i, ' ch');
   const engine = [a.fuel, power].filter(Boolean).join(' ');
   if (engine) facts.push({ label: 'Moteur', value: engine });

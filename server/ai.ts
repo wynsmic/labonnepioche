@@ -11,7 +11,7 @@ import {
   type Plan,
 } from '../contracts/types';
 import { ageInDays, numberFrom, type Comparison } from './domain/compare';
-import { ageFrom, describeCurve, kmFrom, project } from './domain/pricing';
+import { ageFrom, describeCurve, kmFrom, kmInThousands, project } from './domain/pricing';
 import { FactsListSchema, type Facts } from './domain/facts';
 import type { Estimate } from './domain/estimate';
 import type { SellerCheck } from './domain/seller';
@@ -114,6 +114,8 @@ function compactAd(ad: Ad) {
       return days == null ? null : Math.round(days * 10) / 10;
     })(),
     caracteristiques: ad.attributes,
+    // « 250 km » on an 8-year-old car: thousands typed as units (filter dodge); the AI must price the real figure.
+    ...(kmInThousands(ad.attributes) ? { kilometrage_reel_probable: kmFrom(ad.attributes), note_km: 'kilométrage saisi en milliers (sous 1 000 km pour une voiture de plus de 18 mois) : juge l’annonce sur le kilométrage réel probable' } : {}),
     description: ad.body.length > 1500 ? `${ad.body.slice(0, 1500)}…` : ad.body,
   };
 }
@@ -192,7 +194,7 @@ function compactComparable(ad: Ad) {
   return {
     titre: ad.title,
     prix: ad.price,
-    km: numberFrom(ad.attributes.mileage),
+    km: kmFrom(ad.attributes),
     annee: numberFrom(ad.attributes.regdate),
     ville: ad.city,
     en_ligne_depuis_jours: (() => {

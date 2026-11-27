@@ -1,3 +1,4 @@
+import { kmFrom } from './domain/pricing';
 import { firstNumber, isMetropolitan } from './domain/leboncoin';
 import type { Ad, Search } from '../contracts/types';
 import { ARCHIVE_DAYS } from './cache';
@@ -47,7 +48,7 @@ export async function bankCandidates(db: D1Database, ad: Ad, query: Search): Pro
       isMetropolitan(c) &&
       within(c.price, query.price_min, query.price_max) &&
       within(year ? Number(String(year).slice(0, 4)) : null, query.regdate_min, query.regdate_max) &&
-      within(firstNumber(c.attributes.mileage), query.mileage_min, query.mileage_max)
+      within(kmFrom(c.attributes), query.mileage_min, query.mileage_max)
     );
   });
   return {

@@ -1,4 +1,5 @@
 import type { Ad, Search } from '../../contracts/types';
+import { kmFrom } from './pricing';
 
 const BASE = 'https://www.leboncoin.fr/recherche';
 
@@ -113,7 +114,7 @@ export function matchesSearch(ad: Ad, search: Search, opts: { pros?: boolean } =
   return (
     within(ad.price, search.price_min, search.price_max) &&
     within(year ? Number(String(year).slice(0, 4)) : null, search.regdate_min, search.regdate_max) &&
-    within(firstNumber(ad.attributes.mileage), search.mileage_min, search.mileage_max)
+    within(kmFrom(ad.attributes), search.mileage_min, search.mileage_max)
   );
 }
 
